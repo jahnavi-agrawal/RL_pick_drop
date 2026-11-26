@@ -1,13 +1,13 @@
 """CPU PPO training and a small, sequential hyperparameter experiment.
 
-Run one training job from the project root:
-    python train_ppo_cpu.py --xml mujoco_menagerie/franka_emika_panda/panda_pick_place.xml
+Run one training job (from any directory):
+    python pick_lift/train_ppo_cpu.py
 
 Compare a few resource-conscious PPO settings:
-    python train_ppo_cpu.py --sweep
+    python pick_lift/train_ppo_cpu.py --sweep
 
 The sweep runs one environment at a time and writes each trial to its own
-directory. It requires grasp_q.npy in the project root.
+directory. It requires pick_lift/data/grasp_q.npy (written by ik.py).
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from stable_baselines3.common.callbacks import (
 )
 from stable_baselines3.common.env_util import make_vec_env
 
+from paths import DEFAULT_RUN, GRASP_Q, LOGS_DIR, RUNS_DIR, SCENE_XML
 from pick_lift_env import PandaLiftEnv
 
 
@@ -50,14 +51,14 @@ def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--xml",
-        default="mujoco_menagerie/franka_emika_panda/panda_pick_place.xml",
+        default=str(SCENE_XML),
     )
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--timesteps", type=int, default=1_500_000)
     parser.add_argument("--n-envs", type=int, default=1)
     parser.add_argument("--torch-threads", type=int, default=2)
-    parser.add_argument("--out", default="runs/panda_grasp_lift_v1")
-    parser.add_argument("--logdir", default="logs/panda_grasp_lift_v1")
+    parser.add_argument("--out", default=str(RUNS_DIR / DEFAULT_RUN))
+    parser.add_argument("--logdir", default=str(LOGS_DIR / DEFAULT_RUN))
     parser.add_argument(
         "--sweep",
         action="store_true",
@@ -148,7 +149,7 @@ def train_trial(
         **hyperparameters,
         "device": "cpu",
         "torch_threads": torch.get_num_threads(),
-        "start_state": "grasp_q.npy",
+        "start_state": str(GRASP_Q),
         "trial": trial_name,
     }
     (out_dir / "config.json").write_text(
@@ -208,10 +209,10 @@ def main():
     xml_path = str(Path(args.xml).resolve())
     if not Path(xml_path).is_file():
         raise FileNotFoundError(f"MuJoCo XML not found: {xml_path}")
-    if not Path("grasp_q.npy").is_file():
+    if not GRASP_Q.is_file():
         raise FileNotFoundError(
-            "grasp_q.npy was not found in the project root. "
-            "Save q_grasp from ik.py first."
+            f"{GRASP_Q} was not found. "
+            "Run pick_lift/ik.py first to create it."
         )
 
     out_root = Path(args.out)

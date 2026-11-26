@@ -1,7 +1,9 @@
 <mujoco model="panda_pick_place">
 
     <!-- Load the Franka Emika Panda -->
-    <include file="panda.xml"/>
+    <include file="../../mujoco_menagerie/franka_emika_panda/panda.xml"/>
+    <!-- Meshes live next to panda.xml, so point meshdir back at the Menagerie folder. -->
+    <compiler meshdir="../../mujoco_menagerie/franka_emika_panda/assets"/>
 
     <visual>
         <headlight diffuse="0.6 0.6 0.6"

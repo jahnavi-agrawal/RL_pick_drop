@@ -4,7 +4,9 @@ import mujoco.viewer
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-MODEL_PATH = "mujoco_menagerie/franka_emika_panda/panda_pick_place.xml"
+from paths import GRASP_Q, PREGRASP_Q, SCENE_XML
+
+MODEL_PATH = str(SCENE_XML)
 
 CUBE_POS = np.array([0.55, -0.15, 0.18])
 PREGRASP_HEIGHT = 0.10
@@ -181,7 +183,7 @@ print("\\nSolving pre-grasp IK...")
 data.qpos[qpos_ids] = home_q
 mujoco.mj_forward(model, data)
 q_pregrasp = solve_ik(pregrasp_pos)
-np.save("pregrasp_q.npy", q_pregrasp)
+np.save(PREGRASP_Q, q_pregrasp)
 check_solution(q_pregrasp, pregrasp_pos, "Pre-grasp solution")
 print_pose_debug("PRE-GRASP POSE", pregrasp_pos)
 
@@ -189,7 +191,7 @@ print("\\nSolving grasp IK...")
 data.qpos[qpos_ids] = q_pregrasp
 mujoco.mj_forward(model, data)
 q_grasp = solve_ik(grasp_pos)
-np.save("grasp_q.npy", q_grasp)
+np.save(GRASP_Q, q_grasp)
 check_solution(q_grasp, grasp_pos, "Grasp solution")
 print_pose_debug("GRASP POSE", grasp_pos)
 

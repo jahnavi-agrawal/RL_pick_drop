@@ -1,0 +1,8 @@
+mujoco>=3.0
+gymnasium>=1.0
+stable-baselines3>=2.3
+torch
+numpy
+scipy
+tqdm
+rich

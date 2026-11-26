@@ -1,64 +1,71 @@
-# Panda Cube Lift: PPO Experiments
+# Panda Cube Lift: PPO
 
-This repository compares two CPU-based PPO experiments for a Franka Emika Panda in MuJoCo. Both use the same 26-dimensional observation, 8-dimensional action, XML scene, and IK-derived starting pose. The main comparison is the reward design:
+A Franka Emika Panda in MuJoCo learns to grasp and lift a cube with PPO, trained on CPU. The robot starts at an IK-derived grasp configuration with the gripper open, so the hand is already around the cube; this is a grasp-and-lift task, not an approach-from-home task.
 
-1. **Experiment 1 — PPO baseline:** `train_ppo_cpu.py` with `pick_lift_env.py`.
-2. **Experiment 2 — lift-focused reward:** `train_ppo_lift_focus.py`, which uses a separate environment subclass and leaves the baseline environment unchanged.
+## Repository layout
 
-The robot starts at the IK-derived grasp configuration from `grasp_q.npy`, with the gripper open. This is already at the cube; it is not an approach-from-home task. Both experiments therefore disable approach-distance reward. The target position is retained in the observation for compatibility, but neither reward uses it.
-
-## Setup and running
-
-Activate the project environment from the repository root:
-
-```bash
-source robot_rl/bin/activate
+```text
+RL_pick_drop/
+├── pick_lift/                    # cube grasp-and-lift project
+│   ├── paths.py                  # all file locations, anchored to this folder
+│   ├── ik.py                     # damped least-squares IK; writes data/grasp_q.npy
+│   ├── pick_lift_env.py          # Gymnasium environment (observation, action, reward)
+│   ├── train_ppo_cpu.py          # PPO training and optional hyperparameter sweep
+│   ├── watch_ppo.py              # plays a trained policy in the MuJoCo viewer
+│   ├── assets/
+│   │   └── panda_pick_place.xml  # scene: table, cube, pick/drop sites
+│   ├── data/
+│   │   └── grasp_q.npy           # IK grasp joint angles (start pose)
+│   ├── runs/                     # models and evaluations (git-ignored)
+│   └── logs/                     # monitor CSVs and TensorBoard logs (git-ignored)
+├── robochef/                     # next project: kitchen assistant (in progress)
+├── mujoco_menagerie/             # git submodule with the Panda model
+└── requirements.txt
 ```
 
-Run Experiment 1:
+The scene XML includes `mujoco_menagerie/franka_emika_panda/panda.xml` by relative path, so keep the submodule at the repository root.
 
-```bash
-python train_ppo_cpu.py
+## Setup
+
+```powershell
+git clone --recurse-submodules https://github.com/jahnavi-agrawal/RL_pick_drop.git
+cd RL_pick_drop
+python -m venv robot_rl
+.\robot_rl\Scripts\Activate.ps1          # macOS/Linux: source robot_rl/bin/activate
+pip install -r requirements.txt
 ```
 
-Run Experiment 2:
+If you cloned without `--recurse-submodules`, run `git submodule update --init --recursive`.
 
-```bash
-python train_ppo_lift_focus.py
+## Running
+
+Scripts resolve their own paths, so they can be launched from any directory.
+
+```powershell
+python pick_lift/ik.py             # solve IK, save data/grasp_q.npy, show the scripted grasp
+python pick_lift/train_ppo_cpu.py  # train PPO (1,500,000 timesteps by default)
+python pick_lift/train_ppo_cpu.py --sweep   # three one-setting-at-a-time PPO trials
+python pick_lift/watch_ppo.py      # watch runs/panda_grasp_lift_v1/best/best_model.zip
 ```
 
-Both scripts default to one environment and CPU training. Experiment 1 defaults to 1,500,000 timesteps; Experiment 2 defaults to 500,000 timesteps. Each writes models, configuration, and logs to its own output directory.
+On macOS, launch viewer scripts with `mjpython` instead of `python`. Running `ik.py` overwrites `data/grasp_q.npy`.
 
-## 1. Shared state space (observation space)
+## 1. Observation space
 
-Both experiments use the same 26-dimensional observation:
-
-$$
-\mathbf{s}_t=\mathbf{o}_t=
-\begin{bmatrix}
-\mathbf{q}_t\\
-\dot{\mathbf{q}}_t\\
-\mathbf{p}^{ee}_t\\
-\mathbf{p}^{cube}_t\\
-\mathbf{p}^{target}\\
-g_t\\
-f_t^L\\
-f_t^R
-\end{bmatrix}\in\mathbb{R}^{26}.
-$$
-
-Expanded form:
+A 26-dimensional observation:
 
 $$
 \mathbf{s}_t=
 \begin{bmatrix}
-q_1,\ldots,q_7,
-\dot q_1,\ldots,\dot q_7,
-x_{ee},y_{ee},z_{ee},
-x_c,y_c,z_c,
-x_{tar},y_{tar},z_{tar},
-g_t,f_t^L,f_t^R
-\end{bmatrix}^{T}.
+\mathbf{q}_t &
+\dot{\mathbf{q}}_t &
+\mathbf{p}^{ee}_t &
+\mathbf{p}^{cube}_t &
+\mathbf{p}^{target} &
+g_t &
+f_t^L &
+f_t^R
+\end{bmatrix}^{T}\in\mathbb{R}^{26}.
 $$
 
 | Variable | Dimension | Description |
@@ -68,53 +75,50 @@ $$
 | $\mathbf{p}^{ee}_t$ | 3 | `hand` body position in world coordinates (m) |
 | $\mathbf{p}^{cube}_t$ | 3 | Cube position in world coordinates (m) |
 | $\mathbf{p}^{target}$ | 3 | `drop_spot` site position in world coordinates (m) |
-| $g_t$ | 1 | Normalized gripper control feature; 0 is closed and 1 is open |
+| $g_t$ | 1 | Normalized gripper command; 0 is closed and 1 is open |
 | $f_t^L$ | 1 | Estimated left-finger contact force (N) |
 | $f_t^R$ | 1 | Estimated right-finger contact force (N) |
 
-Total: $7+7+3+3+3+1+1+1=26$.
+Finger forces come from MuJoCo contact forces between the cube and the `left_finger` / `right_finger` bodies. The target position is observed but not used by the reward.
 
-Finger forces are computed from MuJoCo contact forces between the cube and the left and right finger bodies. The target and forces are observed, but the target position is not part of either reward. Force values depend on the XML geometry, contact settings, and MuJoCo model.
+## 2. Action space
 
-## 2. Shared action space
-
-Both experiments use an 8-dimensional action clipped to $[-1,1]^8$:
-
-$$
-\mathbf{a}_t=
-\begin{bmatrix}
-a_t^1 & a_t^2 & \cdots & a_t^7 & a_t^g
-\end{bmatrix}^{T}\in[-1,1]^8.
-$$
-
-The first seven values increment the arm's joint targets:
-
+An 8-dimensional action clipped to $[-1,1]^8$. The first seven values increment the arm's joint targets:
 
 $$q_{t+1}^{i,\mathrm{target}} = \text{clip}\left(q_t^{i,\mathrm{target}} + 0.035a_t^i, q_{\min}^i, q_{\max}^i\right), \qquad i = 1, \ldots, 7.$$
 
-
-The increment scale is $0.035$ rad per environment action. The eighth value controls the gripper:
+The eighth value controls the gripper:
 
 $$
 u_t^g=
 \begin{cases}
 255, & a_t^g>0.2 \quad (\text{open}),\\
 0, & a_t^g<-0.2 \quad (\text{close}),\\
-u_{t-1}^g, & -0.2\le a_t^g\le0.2 \quad (\text{keep previous command}).
+u_{t-1}^g, & \text{otherwise (keep previous command)}.
 \end{cases}
 $$
 
-The scene uses the Panda convention $0=\text{closed}$ and $255=\text{open}$. One environment action advances the MuJoCo simulation by five physics steps.
+One environment action advances the simulation by five physics steps. Episodes are truncated at 300 actions.
 
-## 3. Experiment 1 — PPO baseline
+## 3. Reward
 
-**Files:** `train_ppo_cpu.py` and `pick_lift_env.py`
+Approach-distance shaping is disabled because the episode starts at the grasp pose.
 
 $$
- r_t = \begin{cases} +5, & \text{approach cube},\\ +1, & \text{first finger contact},\\ +2, & \text{both fingers contact the cube},\\ +20\Delta h_t, & \text{cube lifted with bilateral contact},\\ -0.05(\bar F_t-2)^2, & \text{force regulation, bilateral contact},\\ -0.1\max(0,\bar F_t-8)^2, & \text{excessive force, bilateral contact},\\ +0.5, & \text{cube held at least 5 cm high},\\ +25, & \text{successful lift},\\ -10, & \text{cube dropped},\\ 0, & \text{otherwise}. \end{cases} 
+r_t = \begin{cases}
++1, & \text{first finger contact},\\
++2, & \text{both fingers contact the cube},\\
++20\Delta h_t, & \text{cube lifted with bilateral contact},\\
+-0.05(\bar F_t-2)^2, & \text{force regulation, bilateral contact},\\
+-0.1\max(0,\bar F_t-8)^2, & \text{excessive force, bilateral contact},\\
++0.5, & \text{per step held at least 5 cm high},\\
++25, & \text{success: held for 10 consecutive actions},\\
+-10, & \text{cube dropped},\\
+0, & \text{otherwise}.
+\end{cases}
 $$
 
-### Training defaults
+## Training defaults
 
 | Setting | Default |
 |---|---:|
@@ -129,65 +133,10 @@ $$
 | GAE lambda | 0.95 |
 | Entropy coefficient | 0.01 |
 
-
-## 4. Experiment 2 — lift-focused reward
-
-**File:** `train_ppo_lift_focus.py`
-
-**Question:** Does a reward that focuses credit on bilateral contact, lift progress, and stable holding provide a clearer learning signal from the IK grasp start?
-
-Experiment 2 uses the same state, actions, reset pose, task success condition, and PPO hyperparameters as Experiment 1. It subclasses the baseline environment and changes only the reward calculation and evaluation reporting.
-
-
-$$
-r_t =
-\begin{cases}
-+1, & \text{bilateral contact established},\\
-+20\min(\Delta h_t,0.005), & \text{lift reward per meter, bilateral contact},\\
--0.05\max(0,\bar F_t-8)^2, & \text{excessive force penalty, bilateral contact},\\
-+0.5, & \text {hold bonus per step, } h_t  \geq 0.05 \text{ m},\\
-+25, & \text{successful lift and hold},\\
--10, & \text{cube dropped},\\
-0, & \text{otherwise}.
-\end{cases}
-$$
-
-Experiment 2 defaults to 500,000 training timesteps, one environment, and CPU. It uses the same PPO settings as Experiment 1. During training it evaluates every 25,000 steps over five episodes. At the end it evaluates the best available model over 20 episodes and writes success rate, mean return, mean maximum lift, bilateral-contact step rate, and drop count to `evaluation_summary.json`.
-
-## 5. Comparing results
-
-Compare both experiments using the same XML, `grasp_q.npy`, random seed, and PPO settings where possible. Mean reward alone is not enough: the reward definitions differ, so a higher reward in one experiment does not directly mean better task performance.
-
-Use these task metrics:
-
-- Success rate: episodes that held the cube at least 5 cm high with bilateral contact for 10 consecutive actions.
-- Mean maximum lift height.
-- Bilateral-contact step rate.
-- Drop count.
-- Mean episode return, interpreted only within each reward design.
-
-Experiment 2 writes its end-of-run task metrics to `runs/panda_lift_focus_v1/evaluation_summary.json` by default. Experiment 1's evaluation artifacts are saved under `runs/panda_grasp_lift_v1/`; its evaluation callback selects checkpoints by mean reward.
-
-## 6. Visualizing the scene and policy
-
-Watch the trained Experiment 2 policy:
-
-```bash
-mjpython watch_ppo_lift_focus.py
-```
-
-On macOS, use `mjpython` for MuJoCo viewer scripts. The policy viewer expects the Experiment 2 best checkpoint at `runs/panda_lift_focus_v1/best/best_model.zip` by default.
-
-## Files
-
-- `pick_lift_env.py` — shared MuJoCo dynamics, observations, actions, reset, and Experiment 1 reward.
-- `train_ppo_cpu.py` — Experiment 1 training and optional hyperparameter sweep.
-- `train_ppo_lift_focus.py` — Experiment 2 reward variant, PPO training, and final task-metric evaluation.
-- `watch_ppo_lift_focus.py` — visualizes an Experiment 2 policy.
+Evaluation runs every 5,000 steps over 20 deterministic episodes; checkpoints are saved every 10,000 steps.
 
 ## Notes and limitations
 
 - Reward weights and the 2 N / 8 N force values are experimental starting points, not validated optima.
-- Force extraction depends on the XML body names `cube`, `left_finger`, and `right_finger` and on MuJoCo's contact-force calculation.
-- Both experiments use a fixed cube pose and an IK-derived arm start pose. They do not test generalization across randomized object positions or robot starting configurations.
-- The target position is included in the observation for compatibility but is not used by the current lift-only rewards.
+- Force extraction depends on the body names `cube`, `left_finger`, and `right_finger`.
+- The cube pose and arm start pose are fixed, so results do not test generalization to other object positions or start configurations.

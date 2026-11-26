@@ -26,9 +26,11 @@ import mujoco
 import numpy as np
 from gymnasium import spaces
 
+from paths import GRASP_Q, PREGRASP_Q, SCENE_XML
+
 
 # ---------- Configuration you may need to adjust to match your XML ----------
-DEFAULT_XML = Path("mujoco_menagerie/franka_emika_panda/panda_pick_place.xml")
+DEFAULT_XML = SCENE_XML
 CUBE_BODY_NAME = "cube"
 EE_BODY_NAME = "hand"
 TARGET_SITE_NAME = "drop_spot"
@@ -94,7 +96,7 @@ class PandaLiftEnv(gym.Env):
         if not self.xml_path.exists():
             raise FileNotFoundError(
                 f"MuJoCo XML not found: {self.xml_path.resolve()}\n"
-                "Pass --xml with the path to your panda_pick_place.xml."
+                "Pass --xml with the path to your scene XML (default: pick_lift/assets/panda_pick_place.xml)."
             )
 
         self.model = mujoco.MjModel.from_xml_path(str(self.xml_path.resolve()))
@@ -324,8 +326,8 @@ class PandaLiftEnv(gym.Env):
         # Initialize episode state.
         self.initial_cube_z = float(self._cube_pos()[2])
 
-        # pregrasp_q = np.load("pregrasp_q.npy")
-        grasp_q = np.load("grasp_q.npy")
+        # pregrasp_q = np.load(PREGRASP_Q)
+        grasp_q = np.load(GRASP_Q)
         self.data.qpos[self.arm_qpos_addresses] = grasp_q
 
         mujoco.mj_forward(self.model, self.data)
