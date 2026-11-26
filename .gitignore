@@ -31,3 +31,7 @@ checkpoints/
 # Temporary files
 
 *.log
+
+# RoboChef outputs
+videos/
+robochef/models/

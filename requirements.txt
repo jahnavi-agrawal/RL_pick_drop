@@ -1,8 +1,11 @@
-mujoco>=3.0
+mujoco>=3.2
 gymnasium>=1.0
 stable-baselines3>=2.3
 torch
 numpy
 scipy
+pyyaml
+imageio
+pytest
 tqdm
 rich

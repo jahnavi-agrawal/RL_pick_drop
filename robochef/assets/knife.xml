@@ -1,0 +1,34 @@
+<mujoco model="knife">
+    <!-- Knife station. Origin: bottom centre of the holder, under the handle.
+         The knife lies edge-down along local +x with its handle raised 6 cm so
+         the fingertips clear the table when grasping the handle. -->
+    <worldbody>
+        <body name="knife_holder">
+            <!-- Rest under the back end of the handle (top at z = 0.047). -->
+            <geom name="knife_handle_rest" type="box" size="0.01 0.015 0.0235" pos="-0.035 0 0.0235"
+                  rgba="0.35 0.35 0.38 1"/>
+            <!-- Slot under the blade: floor (top at z = 0.035) and two side walls. -->
+            <geom name="knife_slot_floor" type="box" size="0.05 0.012 0.0175" pos="0.11 0 0.0175"
+                  rgba="0.35 0.35 0.38 1"/>
+            <geom name="knife_slot_wall_l" type="box" size="0.05 0.003 0.01" pos="0.11 0.0065 0.045"
+                  rgba="0.35 0.35 0.38 1"/>
+            <geom name="knife_slot_wall_r" type="box" size="0.05 0.003 0.01" pos="0.11 -0.0065 0.045"
+                  rgba="0.35 0.35 0.38 1"/>
+        </body>
+
+        <!-- Simplified blunt knife. Body origin: handle centre. -->
+        <body name="knife" pos="0 0 0.0605">
+            <freejoint name="knife_free"/>
+            <!-- Heavy handle, light blade: the centre of mass sits 2.5 cm in
+                 front of the handle centre, and knife_grasp is placed there so
+                 the knife does not pitch out of the fingers. -->
+            <geom name="knife_handle" type="box" size="0.045 0.010 0.013" mass="0.10"
+                  rgba="0.25 0.15 0.08 1" friction="1.5 0.02 0.002" condim="4"/>
+            <geom name="knife_blade" type="box" size="0.065 0.0015 0.020" pos="0.11 0 -0.005"
+                  mass="0.03" rgba="0.78 0.80 0.83 1" friction="0.8 0.01 0.001" condim="4"/>
+            <site name="knife_grasp" pos="0.025 0 0" size="0.004" rgba="1 0 1 0.6"/>
+            <site name="knife_edge" pos="0.11 0 -0.025" size="0.003" rgba="1 0 0 0.6"/>
+            <site name="knife_tip" pos="0.175 0 -0.005" size="0.003" rgba="1 0 0 0.6"/>
+        </body>
+    </worldbody>
+</mujoco>

@@ -1,0 +1,12 @@
+<mujoco model="vegetables">
+    <!-- Carrot: a static cylinder lying along local y (the knife blade moves in
+         the x-z plane, so it cuts across the carrot). Origin: bottom centre.
+         Splitting into pieces is environment-side logic (Phase 3). -->
+    <worldbody>
+        <body name="carrot">
+            <geom name="carrot_geom" type="cylinder" size="0.016 0.06" pos="0 0 0.016"
+                  quat="0.7071068 0.7071068 0 0" rgba="0.93 0.45 0.10 1"/>
+            <site name="chop_target" pos="0 0 0.032" size="0.004" rgba="1 1 1 0.6"/>
+        </body>
+    </worldbody>
+</mujoco>

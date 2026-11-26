@@ -1,0 +1,98 @@
+# RoboChef kitchen scene: the single source of truth for object placement.
+#
+# Units: metres and degrees. World frame: Panda base at the origin, +x away
+# from the robot, z up. The table surface is at z = 0.15.
+# Object poses are fixed (no domain randomisation) so PPO and SAC see
+# identical initial conditions.
+
+table_height: 0.15
+
+robot:
+  # Reset posture (joint1..joint7, radians): TCP at (0.40, 0, 0.50), gripper
+  # pointing down, yaw 0 (fingers close along world y), arm centred
+  # (joints 1/3/5 = 0). Solved once with IK; the Menagerie "home" keyframe puts
+  # the hand 0.55 m out, too close to the appliances.
+  home_qpos: [0.0, -0.49080, 0.0, -2.12033, 0.0, 1.62953, 0.78540]
+  # Tool centre point between the fingertip pads, in the hand frame.
+  tcp_offset: [0.0, 0.0, 0.1034]
+  # Multiplies the gripper servo stiffness (gain and bias together, so the
+  # ctrl -> opening mapping is unchanged). 5x gives ~5 N on a 2 cm handle.
+  gripper_force_scale: 5.0
+
+control:
+  frame_skip: 20            # physics steps per action (0.002 s each -> 25 Hz control)
+  settle_steps: 100         # physics steps after reset, before the first observation
+  position_step: 0.015      # metres per unit action, per axis
+  yaw_step_deg: 6.0         # degrees per unit action
+  yaw_limit_deg: 90.0       # gripper yaw kept within +/- this
+  max_target_lead: 0.03     # IK target may run at most this far ahead of the TCP
+  ik_iterations: 15         # damped least-squares iterations per action
+  workspace:                # TCP target is clipped to this box
+    low: [0.22, -0.56, 0.16]
+    high: [0.82, 0.56, 0.62]
+
+# Each entry attaches the listed bodies from an asset file at one frame.
+# pos is the frame origin (each asset's origin is its bottom centre);
+# yaw_deg rotates the frame about world z.
+objects:
+  cutting_board:
+    file: cutting_board.xml
+    bodies: [cutting_board]
+    pos: [0.52, -0.18, 0.15]
+  carrot:
+    file: vegetables.xml
+    bodies: [carrot]
+    pos: [0.55, -0.18, 0.17]        # on top of the board (board is 2 cm thick)
+  knife_station:
+    file: knife.xml
+    bodies: [knife_holder, knife]
+    pos: [0.27, -0.36, 0.15]
+  blender:
+    file: blender.xml
+    bodies: [blender_base, blender_jar, blender_lid]
+    pos: [0.50, -0.45, 0.15]
+    yaw_deg: 90                     # jar towards the robot, button further out
+  coffee_machine:
+    file: coffee_machine.xml
+    bodies: [coffee_machine]
+    pos: [0.74, 0.28, 0.15]
+  ice_dispenser:
+    file: kitchen_objects.xml
+    bodies: [ice_dispenser]
+    pos: [0.74, 0.02, 0.15]
+  coffee_cup:
+    file: kitchen_objects.xml
+    bodies: [coffee_cup]
+    pos: [0.38, 0.15, 0.1505]
+  drinking_glass:
+    file: kitchen_objects.xml
+    bodies: [drinking_glass]
+    pos: [0.38, 0.30, 0.1505]
+
+# Contacts expected in the resting scene (object pairs that touch by design).
+allowed_resting_contacts:
+  - [knife, knife_holder]
+  - [blender_jar, blender_base]
+  - [blender_lid, blender_jar]
+
+# TCP poses the robot must be able to reach, used by the reachability check.
+# The target is the named site plus `offset` (world frame). `holds` names the
+# object that will be in the gripper at that pose (its contacts are ignored),
+# and `clearance_object` + `clearance_height` check that a held container fits
+# under an outlet.
+reach_targets:
+  knife_handle:      {site: knife_grasp, pregrasp: 0.10, holds: knife}
+  coffee_cup:        {site: cup_grasp, pregrasp: 0.10, holds: coffee_cup}
+  drinking_glass:    {site: glass_grasp, pregrasp: 0.10, holds: drinking_glass}
+  blender_jar:       {site: jar_grasp, pregrasp: 0.10, holds: blender_jar}
+  power_button:      {site: power_button_top, offset: [0, 0, 0.004], pregrasp: 0.08}
+  brew_button:       {site: brew_button_top, offset: [0, 0, 0.004], pregrasp: 0.08}
+  blender_button:    {site: blender_button_top, offset: [0, 0, 0.004], pregrasp: 0.08}
+  # Blade edge 3 cm above the carrot: TCP sits on the handle, 0.085 m behind
+  # (at knife_grasp) and 0.025 m above the edge.
+  knife_above_carrot: {site: chop_target, offset: [-0.085, 0, 0.055], holds: knife}
+  cup_under_outlet:   {site: cup_region, offset: [0, 0, 0.06], holds: coffee_cup}
+  glass_under_outlet: {site: cup_region, offset: [0, 0, 0.08], holds: drinking_glass}
+  glass_under_ice:    {site: ice_region, offset: [0, 0, 0.08], holds: drinking_glass}
+  jar_to_serve:       {site: serve_spot, offset: [0, 0, 0.06], holds: blender_jar}
+  serve_spot:         {site: serve_spot, offset: [0, 0, 0.08], holds: drinking_glass}

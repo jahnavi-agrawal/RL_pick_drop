@@ -1,0 +1,10 @@
+<mujoco model="cutting_board">
+    <!-- Static board. Origin: bottom centre (sits on the table surface). -->
+    <worldbody>
+        <body name="cutting_board">
+            <geom name="cutting_board_geom" type="box" size="0.13 0.09 0.01" pos="0 0 0.01"
+                  rgba="0.76 0.60 0.42 1" friction="1 0.01 0.001"/>
+            <site name="board_center" pos="0 0 0.02" size="0.005" rgba="0 0 0 0"/>
+        </body>
+    </worldbody>
+</mujoco>
