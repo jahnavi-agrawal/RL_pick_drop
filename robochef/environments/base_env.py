@@ -40,6 +40,8 @@ class KitchenBaseEnv(gym.Env):
     # tcp xyz (3), sin/cos yaw (2), tcp linear velocity (3),
     # finger width normalised (1), gripper command (1).
     ROBOT_OBS_DIM = 10
+    # Extra action dimensions appended after the 5 standard ones (pouring adds a tilt).
+    EXTRA_ACTION_DIM = 0
 
     def __init__(self, config_path: str | Path = SCENE_CONFIG, render_mode: str | None = None,
                  max_episode_steps: int = 200, camera: str = "overview",
@@ -83,12 +85,17 @@ class KitchenBaseEnv(gym.Env):
         self._viewer = None
         self._renderer = None
 
-        self.action_space = spaces.Box(-1.0, 1.0, shape=(5,), dtype=np.float32)
+        self._setup()
+        self.action_space = spaces.Box(-1.0, 1.0, shape=(5 + self.EXTRA_ACTION_DIM,), dtype=np.float32)
         self._reset_simulation()
+        self._task_reset()
         obs_dim = self._observation().shape[0]
         self.observation_space = spaces.Box(-np.inf, np.inf, shape=(obs_dim,), dtype=np.float32)
 
     # ------------------------------------------------------------------ hooks
+    def _setup(self) -> None:
+        """Called once after the model is built, before the first reset."""
+
     def _task_reset(self) -> None:
         """Called after the scene is reset and settled."""
 
@@ -103,6 +110,16 @@ class KitchenBaseEnv(gym.Env):
 
     def _task_info(self) -> dict:
         return {}
+
+    def _apply_extra_action(self, extra: np.ndarray) -> None:
+        """Handle action dimensions beyond the standard five (none by default)."""
+
+    def _target_rotation(self) -> np.ndarray:
+        """Hand rotation the IK should track. Default: pointing down at the target yaw."""
+        return down_rotation(self._target_yaw)
+
+    def _after_physics(self) -> None:
+        """Called once per action after the physics steps (environment mechanics)."""
 
     # -------------------------------------------------------------- utilities
     def body_pos(self, name: str) -> np.ndarray:
@@ -192,8 +209,9 @@ class KitchenBaseEnv(gym.Env):
         self._target_yaw = float(np.clip(self._target_yaw + self.yaw_step * action[3],
                                          -self.yaw_limit, self.yaw_limit))
         self._gripper_cmd = float((action[4] + 1.0) / 2.0)
+        self._apply_extra_action(action[5:])
 
-        result = self.ik.solve(self._target_pos, down_rotation(self._target_yaw),
+        result = self.ik.solve(self._target_pos, self._target_rotation(),
                                q_init=self._q_cmd, max_iterations=self.ik_iterations)
         self._q_cmd = result.q
         self.controller.set_arm(self.data, self._q_cmd)
@@ -201,6 +219,7 @@ class KitchenBaseEnv(gym.Env):
         for _ in range(self.frame_skip):
             mujoco.mj_step(self.model, self.data)
         self._elapsed += 1
+        self._after_physics()
 
         info = self._info(ik_converged=result.converged)
         reward = float(self._task_reward(info))

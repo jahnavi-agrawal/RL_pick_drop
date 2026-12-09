@@ -123,13 +123,29 @@ def check_reach_target(env: KitchenBaseEnv, name: str, spec: dict) -> list[Reach
     return results
 
 
+def _container_height(env: KitchenBaseEnv, bodies: tuple[str, ...]) -> float:
+    """Height from the first body's origin (its base) to the highest collision geom top."""
+    m, d = env.model, env.data
+    base_z = env.body_pos(bodies[0])[2]
+    top = base_z
+    for body in bodies:
+        bid = m.body(body).id
+        for g in range(m.ngeom):
+            if m.geom_bodyid[g] != bid or (m.geom_contype[g] == 0 and m.geom_conaffinity[g] == 0):
+                continue
+            half = m.geom_size[g, 2] if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX else m.geom_size[g, 1]
+            top = max(top, d.geom_xpos[g][2] + half)
+    return float(top - base_z)
+
+
+CONTAINERS = {"coffee_cup": ("coffee_cup",), "drinking_glass": ("drinking_glass",),
+              "blender_jar": ("blender_jar", "blender_lid")}
+
+
 def outlet_clearances(env: KitchenBaseEnv) -> dict[str, float]:
     """Vertical gap between the top of each container and the outlet above its region."""
     env.reset()
-    heights = {}
-    for body in ("coffee_cup", "drinking_glass"):
-        gid = [g for g in range(env.model.ngeom) if env.model.geom_bodyid[g] == env.model.body(body).id][0]
-        heights[body] = 2 * float(env.model.geom_size[gid, 1])
+    heights = {name: _container_height(env, bodies) for name, bodies in CONTAINERS.items()}
     gaps = {}
     for outlet, region in (("coffee_outlet", "cup_region"), ("ice_outlet", "ice_region")):
         drop = env.site_pos(outlet)[2] - env.site_pos(region)[2]

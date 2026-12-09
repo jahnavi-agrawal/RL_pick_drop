@@ -35,3 +35,6 @@ checkpoints/
 # RoboChef outputs
 videos/
 robochef/models/
+
+# MuJoCo warning log
+MUJOCO_LOG.TXT

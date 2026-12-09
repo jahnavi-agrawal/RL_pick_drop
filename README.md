@@ -1,142 +1,57 @@
-# Panda Cube Lift: PPO
+# RoboChef: a Panda kitchen assistant trained with PPO and SAC
 
-A Franka Emika Panda in MuJoCo learns to grasp and lift a cube with PPO, trained on CPU. The robot starts at an IK-derived grasp configuration with the gripper open, so the hand is already around the cube; this is a grasp-and-lift task, not an approach-from-home task.
+A Franka Panda in MuJoCo learns kitchen manipulation skills (pick-and-place, button pressing, chopping and pouring) with PPO and SAC. A typed command such as "make me an iced coffee" is turned into a recipe and carried out by chaining those learned skills, with the coffee machine, ice dispenser and blender simulated as scripted appliances.
+
+**Status:** all phases are implemented and the test suite passes. No policies have been trained yet, so there are no learned behaviours, reward curves or success rates to report. Training runs on a separate machine by following [instruction.md](instruction.md).
 
 ## Repository layout
 
 ```text
 RL_pick_drop/
-├── pick_lift/                    # cube grasp-and-lift project
-│   ├── paths.py                  # all file locations, anchored to this folder
-│   ├── ik.py                     # damped least-squares IK; writes data/grasp_q.npy
-│   ├── pick_lift_env.py          # Gymnasium environment (observation, action, reward)
-│   ├── train_ppo_cpu.py          # PPO training and optional hyperparameter sweep
-│   ├── watch_ppo.py              # plays a trained policy in the MuJoCo viewer
-│   ├── assets/
-│   │   └── panda_pick_place.xml  # scene: table, cube, pick/drop sites
-│   ├── data/
-│   │   └── grasp_q.npy           # IK grasp joint angles (start pose)
-│   ├── runs/                     # models and evaluations (git-ignored)
-│   └── logs/                     # monitor CSVs and TensorBoard logs (git-ignored)
-├── robochef/                     # next project: kitchen assistant (in progress)
-├── mujoco_menagerie/             # git submodule with the Panda model
+├── robochef/            # the kitchen assistant: scene, skills, PPO/SAC training, recipes, dashboard
+├── pick_lift/           # earlier standalone project: PPO cube grasp-and-lift (see pick_lift/README.md)
+├── mujoco_menagerie/    # git submodule with the Franka Panda model
+├── instruction.md       # step-by-step guide for running the training phases
+├── .streamlit/          # dashboard theme (dark)
 └── requirements.txt
 ```
 
-The scene XML includes `mujoco_menagerie/franka_emika_panda/panda.xml` by relative path, so keep the submodule at the repository root.
+Both projects load `mujoco_menagerie/franka_emika_panda/panda.xml` by relative path, so keep the submodule at the repository root.
 
 ## Setup
+
+Needs Python 3.11 or 3.12 (MuJoCo 4.1, which the scene was tuned on, needs 3.11+).
 
 ```powershell
 git clone --recurse-submodules https://github.com/jahnavi-agrawal/RL_pick_drop.git
 cd RL_pick_drop
-python -m venv robot_rl
-.\robot_rl\Scripts\Activate.ps1          # macOS/Linux: source robot_rl/bin/activate
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
 If you cloned without `--recurse-submodules`, run `git submodule update --init --recursive`.
 
-## Running
+Training uses a CUDA GPU if a working one is found and otherwise falls back to the CPU.
 
-Scripts resolve their own paths, so they can be launched from any directory.
+## Quick start
 
-```powershell
-python pick_lift/ik.py             # solve IK, save data/grasp_q.npy, show the scripted grasp
-python pick_lift/train_ppo_cpu.py  # train PPO (1,500,000 timesteps by default)
-python pick_lift/train_ppo_cpu.py --sweep   # three one-setting-at-a-time PPO trials
-python pick_lift/watch_ppo.py      # watch runs/panda_grasp_lift_v1/best/best_model.zip
+From the repository root:
+
+```bash
+python -m pytest robochef/tests -q                  # test suite (~20 s)
+python robochef/scripts/check_scene.py              # scene validation report
+python robochef/experiments/run_plan.py --list      # training plan, time estimates, progress
+python robochef/experiments/run_plan.py --phase 2   # train one phase (resumable)
+streamlit run robochef/visualization/dashboard.py   # live training dashboard
+python robochef/experiments/evaluation.py           # PPO vs SAC evaluation of finished runs
+python robochef/scripts/run_command.py "make me an iced coffee" --video robochef/videos/iced.mp4
 ```
 
-On macOS, launch viewer scripts with `mjpython` instead of `python`. Running `ik.py` overwrites `data/grasp_q.npy`.
+`run_command.py` needs trained skills.
 
-## 1. Observation space
+## Documentation
 
-A 26-dimensional observation:
-
-$$
-\mathbf{s}_t=
-\begin{bmatrix}
-\mathbf{q}_t &
-\dot{\mathbf{q}}_t &
-\mathbf{p}^{ee}_t &
-\mathbf{p}^{cube}_t &
-\mathbf{p}^{target} &
-g_t &
-f_t^L &
-f_t^R
-\end{bmatrix}^{T}\in\mathbb{R}^{26}.
-$$
-
-| Variable | Dimension | Description |
-|---|---:|---|
-| $\mathbf{q}_t$ | 7 | Panda arm joint positions (rad) |
-| $\dot{\mathbf{q}}_t$ | 7 | Panda arm joint velocities (rad/s) |
-| $\mathbf{p}^{ee}_t$ | 3 | `hand` body position in world coordinates (m) |
-| $\mathbf{p}^{cube}_t$ | 3 | Cube position in world coordinates (m) |
-| $\mathbf{p}^{target}$ | 3 | `drop_spot` site position in world coordinates (m) |
-| $g_t$ | 1 | Normalized gripper command; 0 is closed and 1 is open |
-| $f_t^L$ | 1 | Estimated left-finger contact force (N) |
-| $f_t^R$ | 1 | Estimated right-finger contact force (N) |
-
-Finger forces come from MuJoCo contact forces between the cube and the `left_finger` / `right_finger` bodies. The target position is observed but not used by the reward.
-
-## 2. Action space
-
-An 8-dimensional action clipped to $[-1,1]^8$. The first seven values increment the arm's joint targets:
-
-$$q_{t+1}^{i,\mathrm{target}} = \text{clip}\left(q_t^{i,\mathrm{target}} + 0.035a_t^i, q_{\min}^i, q_{\max}^i\right), \qquad i = 1, \ldots, 7.$$
-
-The eighth value controls the gripper:
-
-$$
-u_t^g=
-\begin{cases}
-255, & a_t^g>0.2 \quad (\text{open}),\\
-0, & a_t^g<-0.2 \quad (\text{close}),\\
-u_{t-1}^g, & \text{otherwise (keep previous command)}.
-\end{cases}
-$$
-
-One environment action advances the simulation by five physics steps. Episodes are truncated at 300 actions.
-
-## 3. Reward
-
-Approach-distance shaping is disabled because the episode starts at the grasp pose.
-
-$$
-r_t = \begin{cases}
-+1, & \text{first finger contact},\\
-+2, & \text{both fingers contact the cube},\\
-+20\Delta h_t, & \text{cube lifted with bilateral contact},\\
--0.05(\bar F_t-2)^2, & \text{force regulation, bilateral contact},\\
--0.1\max(0,\bar F_t-8)^2, & \text{excessive force, bilateral contact},\\
-+0.5, & \text{per step held at least 5 cm high},\\
-+25, & \text{success: held for 10 consecutive actions},\\
--10, & \text{cube dropped},\\
-0, & \text{otherwise}.
-\end{cases}
-$$
-
-## Training defaults
-
-| Setting | Default |
-|---|---:|
-| Total timesteps | 1,500,000 |
-| Parallel environments | 1 |
-| Device | CPU |
-| Learning rate | $3\times10^{-4}$ |
-| Rollout steps (`n_steps`) | 1,024 |
-| Batch size | 64 |
-| PPO epochs | 10 |
-| Discount (`gamma`) | 0.99 |
-| GAE lambda | 0.95 |
-| Entropy coefficient | 0.01 |
-
-Evaluation runs every 5,000 steps over 20 deterministic episodes; checkpoints are saved every 10,000 steps.
-
-## Notes and limitations
-
-- Reward weights and the 2 N / 8 N force values are experimental starting points, not validated optima.
-- Force extraction depends on the body names `cube`, `left_finger`, and `right_finger`.
-- The cube pose and arm start pose are fixed, so results do not test generalization to other object positions or start configurations.
+- [robochef/README.md](robochef/README.md): design, control interface, each skill's reward and success test, appliance mechanics, **what is learned and what is scripted**, the PPO vs SAC protocol, and known limitations.
+- [instruction.md](instruction.md): how to run the training phase by phase, watch it, and evaluate the results.
+- [pick_lift/README.md](pick_lift/README.md): the earlier cube grasp-and-lift project (observation, action and reward definitions, training defaults).

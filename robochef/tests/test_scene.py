@@ -38,9 +38,9 @@ def test_no_unexpected_contacts_or_penetrations(env):
 
 @pytest.mark.parametrize("target", [
     "knife_handle", "coffee_cup", "drinking_glass", "blender_jar",
-    "power_button", "brew_button", "blender_button", "knife_above_carrot",
+    "power_button", "brew_button", "milk_button", "blender_button", "knife_above_carrot",
     "cup_under_outlet", "glass_under_outlet", "glass_under_ice",
-    "jar_to_serve", "serve_spot",
+    "jar_to_serve", "serve_spot", "jar_under_outlet", "jar_under_ice",
 ])
 def test_reach_target_is_reachable_without_collision(env, target):
     for result in check_reach_target(env, target, env.config["reach_targets"][target]):

@@ -1,0 +1,61 @@
+# RoboChef training plan. run_plan.py executes it phase by phase; every run
+# can be interrupted and resumed, and finished runs are skipped.
+#
+# A run is (task, algorithm, seed). Tasks are defined in config/scene.yaml.
+# PPO and SAC use the same environments, observations, actions, rewards,
+# episode lengths and evaluation; only the learning algorithm differs.
+
+# Training budget in environment steps, per task and algorithm. The PPO-vs-SAC
+# comparison task uses the same budget for both, so "environment interactions
+# needed" can be compared directly.
+timesteps:
+  pick_place_cup:   {ppo: 1500000, sac: 1500000}
+  pick_place_glass: {ppo: 3000000, sac: 1500000}
+  pick_place_jar:   {ppo: 3000000, sac: 1500000}
+  button_press:     {ppo: 1500000, sac: 750000}
+  chop:             {ppo: 5000000, sac: 2000000}
+  pour:             {ppo: 5000000, sac: 2000000}
+
+# Algorithm used for the skills the recipes need beyond the comparison task.
+# PPO by default; switch to sac if the Phase 3/6 comparison shows SAC learns
+# pick-and-place better on this machine.
+skill_algo: ppo
+
+# Rough throughput used only for time estimates in `run_plan.py --list`
+# (environment steps per second with 4 parallel environments on a laptop CPU).
+# Replaced by the measured speed once a run has finished.
+estimated_steps_per_s: {ppo: 1000, sac: 180}
+
+phases:
+  2:
+    title: "PPO pick-and-place (cup)"
+    runs:
+      - {task: pick_place_cup, algo: ppo, seeds: [0]}
+  3:
+    title: "SAC on the same task"
+    runs:
+      - {task: pick_place_cup, algo: sac, seeds: [0]}
+  4:
+    title: "Button pressing (coffee machine and blender)"
+    runs:
+      - {task: button_press, algo: skill, seeds: [0]}
+  5:
+    title: "Pick-and-place for the glass and blender jar (recipes)"
+    runs:
+      - {task: pick_place_glass, algo: skill, seeds: [0]}
+      - {task: pick_place_jar, algo: skill, seeds: [0]}
+  6:
+    title: "Extra seeds for the PPO vs SAC comparison"
+    runs:
+      - {task: pick_place_cup, algo: ppo, seeds: [1, 2]}
+      - {task: pick_place_cup, algo: sac, seeds: [1, 2]}
+  7:
+    title: "Stretch goals: pouring (frappe) and chopping"
+    runs:
+      - {task: pour, algo: skill, seeds: [0]}
+      - {task: chop, algo: skill, seeds: [0]}
+
+# Final evaluation (experiments/evaluation.py): same pinned episodes for every run.
+evaluation:
+  episodes: 50
+  seed_offset: 100000

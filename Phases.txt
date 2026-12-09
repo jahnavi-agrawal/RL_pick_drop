@@ -1,9 +1,0 @@
-Phases
-Foundation: IK controller class, end-effector-action base environment, kitchen scene with fixed objects, reachability and collision checks, and tests.
-Pick-and-place skill, goal-conditioned, trained with PPO starting from home (not grasp_q).
-SAC on the same environment, plus the logging, checkpoint and video setup: initial, early, mid and final stages.
-Coffee machine: buttons and a brewing state machine, plus the button-press skill.
-Recipes, dispensers and blender as environment mechanics, a command → recipe → skill executor, and the black and iced coffee recipes.
-Streamlit dashboard and learning-progression page, and multi-seed PPO vs SAC evaluation.
-Stretch goals: pouring (frappe), then knife chopping.
-README with a clear table of what's learned and what's scripted.

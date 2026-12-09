@@ -1,4 +1,4 @@
-mujoco>=3.2
+mujoco>=4.1          # scene and tests were tuned on 4.1; needs Python 3.11+
 gymnasium>=1.0
 stable-baselines3>=2.3
 torch
@@ -9,3 +9,8 @@ imageio
 pytest
 tqdm
 rich
+imageio-ffmpeg
+streamlit>=1.50
+plotly
+pandas
+matplotlib

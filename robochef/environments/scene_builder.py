@@ -59,6 +59,17 @@ def build_kitchen_spec(config: dict) -> mujoco.MjSpec:
             if body is None:
                 raise ValueError(f"Body '{body_name}' not found in {asset.name}")
             frame.attach_body(body, "", "")
+    # Rigidly join body pairs (e.g. the blender lid to its jar) at their
+    # configured relative pose, and stop the joined pair colliding.
+    for body1, body2 in config.get("welds", []):
+        eq = spec.add_equality()
+        eq.type = mujoco.mjtEq.mjEQ_WELD
+        eq.objtype = mujoco.mjtObj.mjOBJ_BODY
+        eq.name1, eq.name2 = body1, body2
+        eq.data[:] = 0.0          # zero quaternion: use the relative pose at qpos0
+        eq.data[10] = 1.0         # torque scale
+        exclude = spec.add_exclude()
+        exclude.bodyname1, exclude.bodyname2 = body1, body2
     return spec
 
 

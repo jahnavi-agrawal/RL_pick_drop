@@ -31,6 +31,7 @@ def test_object_can_be_grasped_and_lifted(env, site, body):
 @pytest.mark.parametrize("site, joint", [
     ("power_button_top", "cm_power_button_joint"),
     ("brew_button_top", "cm_brew_button_joint"),
+    ("milk_button_top", "cm_milk_button_joint"),
     ("blender_button_top", "blender_button_joint"),
 ])
 def test_button_presses_and_springs_back(env, site, joint):
@@ -41,7 +42,8 @@ def test_button_presses_and_springs_back(env, site, joint):
 
 def test_buttons_are_not_pressed_at_rest(env):
     env.reset()
-    for joint in ("cm_power_button_joint", "cm_brew_button_joint", "blender_button_joint"):
+    for joint in ("cm_power_button_joint", "cm_brew_button_joint", "cm_milk_button_joint",
+                  "blender_button_joint"):
         assert env.joint_qpos(joint) > PRESS_THRESHOLD
 
 

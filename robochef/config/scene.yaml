@@ -75,6 +75,11 @@ allowed_resting_contacts:
   - [blender_jar, blender_base]
   - [blender_lid, blender_jar]
 
+# Body pairs joined rigidly at their start pose. The lid is a snap-on lid
+# with a pour spout: it stays on while the jar is carried, blended and tilted.
+welds:
+  - [blender_jar, blender_lid]
+
 # TCP poses the robot must be able to reach, used by the reachability check.
 # The target is the named site plus `offset` (world frame). `holds` names the
 # object that will be in the gripper at that pose (its contacts are ignored),
@@ -87,6 +92,7 @@ reach_targets:
   blender_jar:       {site: jar_grasp, pregrasp: 0.10, holds: blender_jar}
   power_button:      {site: power_button_top, offset: [0, 0, 0.004], pregrasp: 0.08}
   brew_button:       {site: brew_button_top, offset: [0, 0, 0.004], pregrasp: 0.08}
+  milk_button:       {site: milk_button_top, offset: [0, 0, 0.004], pregrasp: 0.08}
   blender_button:    {site: blender_button_top, offset: [0, 0, 0.004], pregrasp: 0.08}
   # Blade edge 3 cm above the carrot: TCP sits on the handle, 0.085 m behind
   # (at knife_grasp) and 0.025 m above the edge.
@@ -96,3 +102,88 @@ reach_targets:
   glass_under_ice:    {site: ice_region, offset: [0, 0, 0.08], holds: drinking_glass}
   jar_to_serve:       {site: serve_spot, offset: [0, 0, 0.06], holds: blender_jar}
   serve_spot:         {site: serve_spot, offset: [0, 0, 0.08], holds: drinking_glass}
+  jar_under_outlet:   {site: cup_region, offset: [0, 0, 0.105], holds: blender_jar}
+  jar_under_ice:      {site: ice_region, offset: [0, 0, 0.105], holds: blender_jar}
+
+# Named places where a container can stand. `site` marks the surface centre;
+# a container placed there has its base (body origin) at the site.
+# Used as task start positions and goals, and by the recipes.
+stations:
+  coffee_outlet: {site: cup_region}
+  ice_dispenser: {site: ice_region}
+  serve:         {site: serve_spot}
+  blender_seat:  {body_start: blender_jar}   # where the jar starts, on the blender base
+
+# Appliance mechanics (environment logic, not learned). Times are in control
+# steps (25 per second).
+mechanics:
+  press_threshold: -0.003       # button travel (m) that counts as a press
+  station_radius: 0.03          # container base within this xy distance of a station
+  station_height_tol: 0.012     # ... and this close to the station surface height
+  brew_steps: 50                # coffee or milk dispensing time
+  ice_steps: 25                 # container must stand under the ice chute this long
+  blend_steps: 60
+  pour_tilt_deg: 45             # jar tilt from vertical that starts pouring (a full jar)
+  pour_steps: 12                # steps of pouring needed to empty the jar
+  pour_radius: 0.045            # jar mouth within this xy distance of the glass centre
+  chop:
+    required: 3                 # distinct cuts for a finished carrot
+    boundary_tol: 0.008         # blade within this of an uncut segment boundary (m, along carrot)
+    min_down_speed: 0.04        # blade edge must be moving down at least this fast (m/s)
+    rearm_height: 0.02          # blade must rise this far above the carrot before the next chop
+    max_blade_tilt_deg: 25      # blade plane within this of vertical
+    max_cross_angle_deg: 25     # blade within this of perpendicular to the carrot
+    separation: 0.004           # how far segments slide apart at a cut (visual)
+
+# Learned skills. Object start poses come from `objects`; each episode may
+# start the object at one of the listed stations and asks for one goal. Only
+# these task parameters vary; the scene itself is fixed.
+tasks:
+  pick_place_cup:
+    skill: pick_place
+    object: coffee_cup
+    grasp_site: cup_grasp
+    starts: {home: 0.6, coffee_outlet: 0.4}
+    goals: {coffee_outlet: 0.3, serve: 0.3, table: 0.4}
+    max_episode_steps: 150
+    demo: {start: home, goal: coffee_outlet}     # pinned episode for progression videos
+  pick_place_glass:
+    skill: pick_place
+    object: drinking_glass
+    grasp_site: glass_grasp
+    starts: {home: 0.5, ice_dispenser: 0.25, coffee_outlet: 0.25}
+    goals: {ice_dispenser: 0.25, coffee_outlet: 0.25, serve: 0.25, table: 0.25}
+    max_episode_steps: 150
+    demo: {start: home, goal: ice_dispenser}
+  pick_place_jar:
+    skill: pick_place
+    object: blender_jar
+    grasp_site: jar_grasp
+    starts: {home: 0.4, coffee_outlet: 0.2, ice_dispenser: 0.2, table: 0.2}
+    goals: {coffee_outlet: 0.3, ice_dispenser: 0.3, blender_seat: 0.3, table: 0.1}
+    max_episode_steps: 150
+    demo: {start: home, goal: coffee_outlet}
+  button_press:
+    skill: button_press
+    buttons: [power, brew, milk, blender]
+    # Probability of a container already standing at the coffee outlet, so the
+    # policy learns to press the panel buttons without knocking it over.
+    clutter_prob: 0.5
+    max_episode_steps: 100
+    demo: {button: brew, clutter: coffee_cup}
+  chop:
+    skill: chop
+    max_episode_steps: 300
+    demo: {}
+  pour:
+    skill: pour
+    glass_starts: {serve: 0.5, home: 0.5}
+    max_episode_steps: 250
+    demo: {glass_start: serve}
+
+# Goal patch on the table for `table` starts/goals (container base xy).
+# Clear of the board (y < -0.09) and of the cup's start (y = 0.15).
+table_region:
+  low:  [0.30, -0.05]
+  high: [0.48, 0.08]
+goal_tolerance: 0.025           # metres, container base to goal in xy
