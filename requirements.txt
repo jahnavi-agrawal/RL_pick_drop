@@ -8,6 +8,7 @@ pyyaml
 imageio
 pytest
 tqdm
+tensorboard        
 rich
 imageio-ffmpeg
 streamlit>=1.50
